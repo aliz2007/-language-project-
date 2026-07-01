@@ -1,14 +1,15 @@
 import { useEffect, useRef, useState } from 'react'
-import { X, KeyRound, ExternalLink, Eye, EyeOff, ShieldCheck, Trash2, Check, Server, Gauge } from 'lucide-react'
+import { X, KeyRound, ExternalLink, Eye, EyeOff, ShieldCheck, Trash2, Check, Server, Gauge, Cpu } from 'lucide-react'
+import { PROVIDERS, PROVIDER_ORDER, type AIConfig, type Provider } from '../lib/providers'
 
 export function SettingsModal({
   open,
-  apiKey,
+  aiConfig,
   proxyUrl,
   autoCalibrate,
   mistakeCount,
   savedCount,
-  onSave,
+  onSaveAI,
   onSaveProxy,
   onToggleAutoCalibrate,
   onClearProgress,
@@ -17,12 +18,12 @@ export function SettingsModal({
   onClose,
 }: {
   open: boolean
-  apiKey: string
+  aiConfig: AIConfig
   proxyUrl: string
   autoCalibrate: boolean
   mistakeCount: number
   savedCount: number
-  onSave: (key: string) => void
+  onSaveAI: (config: AIConfig) => void
   onSaveProxy: (url: string) => void
   onToggleAutoCalibrate: (on: boolean) => void
   onClearProgress: () => void
@@ -30,17 +31,23 @@ export function SettingsModal({
   onClearSaved: () => void
   onClose: () => void
 }) {
-  const [value, setValue] = useState(apiKey)
+  const [provider, setProvider] = useState<Provider>(aiConfig.provider)
+  const [model, setModel] = useState(aiConfig.model)
+  const [key, setKey] = useState(aiConfig.apiKey)
+  const [baseUrl, setBaseUrl] = useState(aiConfig.baseUrl)
   const [proxy, setProxy] = useState(proxyUrl)
   const [show, setShow] = useState(false)
   const [saved, setSaved] = useState(false)
   const [confirmClear, setConfirmClear] = useState(false)
   const savedTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
 
-  // Re-sync inputs and transient UI to fresh props each time the modal opens.
+  // Re-sync inputs to fresh props each time the modal opens.
   useEffect(() => {
     if (open) {
-      setValue(apiKey)
+      setProvider(aiConfig.provider)
+      setModel(aiConfig.model)
+      setKey(aiConfig.apiKey)
+      setBaseUrl(aiConfig.baseUrl)
       setProxy(proxyUrl)
       setSaved(false)
       setConfirmClear(false)
@@ -49,14 +56,24 @@ export function SettingsModal({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open])
 
-  useEffect(() => () => {
-    if (savedTimer.current) clearTimeout(savedTimer.current)
-  }, [])
+  useEffect(
+    () => () => {
+      if (savedTimer.current) clearTimeout(savedTimer.current)
+    },
+    [],
+  )
 
   if (!open) return null
 
+  const meta = PROVIDERS[provider]
+
+  function changeProvider(p: Provider) {
+    setProvider(p)
+    setModel(PROVIDERS[p].defaultModel) // default model for the new provider (editable)
+  }
+
   function save() {
-    onSave(value.trim())
+    onSaveAI({ provider, model: model.trim(), apiKey: key.trim(), baseUrl: baseUrl.trim() })
     onSaveProxy(proxy.trim())
     setSaved(true)
     if (savedTimer.current) clearTimeout(savedTimer.current)
@@ -76,20 +93,62 @@ export function SettingsModal({
           </button>
         </div>
 
+        {/* Provider */}
         <label className="mb-1.5 flex items-center gap-1.5 text-sm font-bold text-ink">
-          <KeyRound size={15} /> Anthropic API key
+          <Cpu size={15} /> AI provider
         </label>
         <p className="mb-2.5 text-[13px] leading-relaxed text-ink-soft">
-          Paste your key to unlock real AI feedback. It's stored only in this browser and sent directly to Anthropic from
-          your device — it never touches any server of ours.
+          Bring your own key from any of these. The key is stored only in this browser and sent directly from your device
+          to the provider.
         </p>
+        <select value={provider} onChange={(e) => changeProvider(e.target.value as Provider)} className="input">
+          {PROVIDER_ORDER.map((p) => (
+            <option key={p} value={p}>
+              {PROVIDERS[p].label}
+            </option>
+          ))}
+        </select>
 
+        {/* Model */}
+        <label className="mb-1.5 mt-4 block text-sm font-bold text-ink">Model</label>
+        <input
+          type="text"
+          value={model}
+          onChange={(e) => setModel(e.target.value)}
+          placeholder={meta.defaultModel || 'model name'}
+          spellCheck={false}
+          autoComplete="off"
+          className="input font-mono text-sm"
+        />
+        <p className="mt-1 text-[12px] text-mute">{meta.note}</p>
+
+        {/* Base URL (compatible only) */}
+        {meta.needsBaseUrl && (
+          <>
+            <label className="mb-1.5 mt-4 block text-sm font-bold text-ink">Base URL</label>
+            <input
+              type="url"
+              value={baseUrl}
+              onChange={(e) => setBaseUrl(e.target.value)}
+              placeholder="https://api.example.com/v1"
+              spellCheck={false}
+              autoComplete="off"
+              className="input font-mono text-sm"
+            />
+            <p className="mt-1 text-[12px] text-mute">OpenAI-style endpoint; the app calls {'{base}/chat/completions'}.</p>
+          </>
+        )}
+
+        {/* API key */}
+        <label className="mb-1.5 mt-4 flex items-center gap-1.5 text-sm font-bold text-ink">
+          <KeyRound size={15} /> API key
+        </label>
         <div className="relative">
           <input
             type={show ? 'text' : 'password'}
-            value={value}
-            onChange={(e) => setValue(e.target.value)}
-            placeholder="sk-ant-…"
+            value={key}
+            onChange={(e) => setKey(e.target.value)}
+            placeholder={meta.keyHint}
             spellCheck={false}
             autoComplete="off"
             className="input pr-10 font-mono text-sm"
@@ -103,13 +162,13 @@ export function SettingsModal({
           </button>
         </div>
 
-        {/* Optional proxy */}
+        {/* Optional Anthropic proxy */}
         <label className="mb-1.5 mt-4 flex items-center gap-1.5 text-sm font-bold text-ink">
-          <Server size={15} /> Review proxy <span className="font-normal text-mute">(optional)</span>
+          <Server size={15} /> Review proxy <span className="font-normal text-mute">(optional, Anthropic)</span>
         </label>
         <p className="mb-2.5 text-[13px] leading-relaxed text-ink-soft">
-          For a shared deployment: point this at your own endpoint that holds the API key server-side. When set, reviews go
-          through it instead of your browser key. See <code className="rounded bg-brand-wash px-1 text-brand-dark">functions/review</code> in the repo.
+          For a shared deployment on the Anthropic provider: point this at your own endpoint that holds the key
+          server-side. See <code className="rounded bg-brand-wash px-1 text-brand-dark">functions/review.js</code> in the repo.
         </p>
         <input
           type="url"
@@ -131,25 +190,27 @@ export function SettingsModal({
               'Save'
             )}
           </button>
-          {value && (
+          {key && (
             <button
               onClick={() => {
-                setValue('')
-                onSave('')
+                setKey('')
+                onSaveAI({ provider, model: model.trim(), apiKey: '', baseUrl: baseUrl.trim() })
               }}
               className="btn-ghost"
             >
               Remove key
             </button>
           )}
-          <a
-            href="https://console.anthropic.com/settings/keys"
-            target="_blank"
-            rel="noreferrer"
-            className="ml-auto inline-flex items-center gap-1 text-xs font-medium text-brand hover:underline"
-          >
-            Get a key <ExternalLink size={12} />
-          </a>
+          {meta.keyUrl && (
+            <a
+              href={meta.keyUrl}
+              target="_blank"
+              rel="noreferrer"
+              className="ml-auto inline-flex items-center gap-1 text-xs font-medium text-brand hover:underline"
+            >
+              Get a key <ExternalLink size={12} />
+            </a>
+          )}
         </div>
 
         <p className="mt-3 flex items-start gap-1.5 rounded-xl bg-brand-wash px-3 py-2.5 text-[12px] leading-relaxed text-brand-dark">
@@ -174,11 +235,7 @@ export function SettingsModal({
               <span className="block text-[12px] text-mute">Nudge the level up or down based on your recent scores.</span>
             </span>
           </span>
-          <span
-            className={
-              'relative h-6 w-10 shrink-0 rounded-full transition-colors ' + (autoCalibrate ? 'bg-brand' : 'bg-line')
-            }
-          >
+          <span className={'relative h-6 w-10 shrink-0 rounded-full transition-colors ' + (autoCalibrate ? 'bg-brand' : 'bg-line')}>
             <span
               className="absolute left-0.5 top-0.5 h-5 w-5 rounded-full bg-white shadow-sm transition-transform"
               style={{ transform: autoCalibrate ? 'translateX(16px)' : 'translateX(0)' }}

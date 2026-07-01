@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import clsx from 'clsx'
-import { Mic, Square, ArrowLeft, Send, Keyboard, AlertTriangle, Lightbulb, Volume2 } from 'lucide-react'
-import type { Article, InputMode } from '../types'
+import { Mic, Square, ArrowLeft, Send, Keyboard, AlertTriangle, Lightbulb, Volume2, LifeBuoy } from 'lucide-react'
+import type { Article, InputMode, Language } from '../types'
 import { languageByCode } from '../data/languages'
 import { Recognizer, isSpeechSupported } from '../lib/speech'
 import { AudioRecorder, isAudioRecordingSupported } from '../lib/audio'
@@ -11,6 +11,7 @@ const MIN_WORDS = 5
 
 export function ExplainView({
   article,
+  explainLanguage,
   mode,
   submitting,
   error,
@@ -19,6 +20,8 @@ export function ExplainView({
   onSwitchToType,
 }: {
   article: Article
+  /** The language the learner will explain in (target, or another if assisted). */
+  explainLanguage: Language
   mode: InputMode
   submitting: boolean
   error: string | null
@@ -26,7 +29,9 @@ export function ExplainView({
   onBack: () => void
   onSwitchToType: () => void
 }) {
-  const language = languageByCode(article.lang)
+  const language = explainLanguage
+  const target = languageByCode(article.lang)
+  const assisted = explainLanguage.code !== article.lang
   const [text, setText] = useState('')
   const [interim, setInterim] = useState('')
   const [recording, setRecording] = useState(false)
@@ -139,9 +144,26 @@ export function ExplainView({
       </h1>
       <p className="mt-2 flex items-start gap-1.5 text-sm text-ink-soft">
         <Lightbulb size={15} className="mt-0.5 shrink-0 text-gold" />
-        In your own words, say what the article is about and the main things you learned — in {language.endonym}, not your
-        native language. Don't copy sentences; paraphrase.
+        {assisted ? (
+          <>
+            In your own words, say what the {target.endonym} article is about and the main things you learned — written in{' '}
+            {language.endonym}. Don't copy sentences; paraphrase.
+          </>
+        ) : (
+          <>
+            In your own words, say what the article is about and the main things you learned — in {language.endonym}, not
+            your native language. Don't copy sentences; paraphrase.
+          </>
+        )}
       </p>
+
+      {assisted && (
+        <p className="mt-3 flex items-start gap-1.5 rounded-xl border border-gold/30 bg-[#FBF6E9] px-3.5 py-2.5 text-[13px] leading-snug text-[#7a5f12]">
+          <LifeBuoy size={14} className="mt-0.5 shrink-0" />
+          Assisted attempt — you're explaining in {language.endonym} instead of {target.endonym}, so you'll get feedback on
+          your comprehension but it's graded more leniently and scores lower.
+        </p>
+      )}
 
       {/* Voice controls */}
       {showVoice && (

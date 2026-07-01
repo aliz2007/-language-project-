@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Header } from './components/Header'
 import { Home } from './components/Home'
 import { ReadingView } from './components/ReadingView'
@@ -8,12 +8,14 @@ import { ProgressView } from './components/ProgressView'
 import { MistakeReview } from './components/MistakeReview'
 import { SettingsModal } from './components/SettingsModal'
 import { fetchRandomArticle } from './lib/wikipedia'
-import { reviewWithClaude, mockReview, type ReviewInput } from './lib/ai'
+import { reviewWithAI, mockReview, glossWord, type ReviewInput } from './lib/ai'
 import { isSpeechSupported } from './lib/speech'
 import { suggestLevel } from './lib/calibrate'
+import { languageByCode } from './data/languages'
+import type { AIConfig } from './lib/providers'
 import {
-  getApiKey,
-  setApiKey as persistApiKey,
+  loadAIConfig,
+  saveAIConfig,
   loadPrefs,
   savePrefs,
   loadProgress,
@@ -35,7 +37,7 @@ type Screen = 'home' | 'reading' | 'explain' | 'feedback' | 'progress' | 'review
 export default function App() {
   const speechSupported = useMemo(() => isSpeechSupported(), [])
 
-  const [apiKey, setApiKey] = useState<string>(() => getApiKey())
+  const [aiConfig, setAiConfig] = useState<AIConfig>(() => loadAIConfig())
   const [settingsOpen, setSettingsOpen] = useState(false)
 
   const savedPrefs = useMemo(() => loadPrefs(), [])
@@ -53,10 +55,16 @@ export default function App() {
   // baseline `level` when auto-calibrate is on). Never persisted over `level`.
   const [articleLevel, setArticleLevel] = useState<Level>(savedPrefs?.level ?? 'intermediate')
   const [feedback, setFeedback] = useState<Feedback | null>(null)
+  const [feedbackAssisted, setFeedbackAssisted] = useState(false)
   const [progress, setProgress] = useState<Progress>(() => loadProgress())
   const [mistakes, setMistakes] = useState<Mistake[]>(() => loadMistakes())
   const [saved, setSaved] = useState<SavedArticle[]>(() => loadSaved())
   const [reviewQueue, setReviewQueue] = useState<Mistake[]>([])
+
+  // Give-up aids
+  const [wordHelp, setWordHelp] = useState(false)
+  const [explainLangCode, setExplainLangCode] = useState<string>(savedPrefs?.lang ?? 'es')
+  const glossCache = useRef<Map<string, string>>(new Map())
 
   const [attemptAudio, setAttemptAudio] = useState<string | null>(null)
   const [capturedCount, setCapturedCount] = useState(0)
@@ -66,14 +74,22 @@ export default function App() {
   const [homeError, setHomeError] = useState<string | null>(null)
   const [explainError, setExplainError] = useState<string | null>(null)
 
-  const hasKey = apiKey.trim().length > 0
-  const hasProxy = proxyUrl.trim().length > 0
+  const hasKey = aiConfig.apiKey.trim().length > 0
+  const hasProxy = aiConfig.provider === 'anthropic' && proxyUrl.trim().length > 0
   const aiReady = hasKey || hasProxy
 
   const now = Date.now()
   const dueCount = mistakes.filter((m) => m.dueAt <= now).length
   const suggestedLevel = autoCalibrate ? suggestLevel(progress, lang, level) : level
   const currentSaved = article ? saved.some((s) => s.article.url === article.url) : false
+
+  function callConfig() {
+    return { ...aiConfig, proxyUrl: hasProxy ? proxyUrl.trim() : undefined }
+  }
+
+  useEffect(() => {
+    saveAIConfig(aiConfig)
+  }, [aiConfig])
 
   useEffect(() => {
     savePrefs({ lang, level, mode, autoCalibrate, proxyUrl })
@@ -92,10 +108,24 @@ export default function App() {
     })
   }
 
+  /** Short English gloss of a word (cached), for the hover word-help mode. */
+  async function getGloss(word: string): Promise<string> {
+    const langCode = article?.lang ?? lang
+    const cacheKey = `${langCode}:${word.toLowerCase()}`
+    const cached = glossCache.current.get(cacheKey)
+    if (cached) return cached
+    if (!aiReady) return 'Add an AI key in Settings to enable word help.'
+    const g = await glossWord(word, langCode, callConfig())
+    glossCache.current.set(cacheKey, g)
+    return g
+  }
+
   async function loadArticle(toScreen: Screen = 'reading') {
     setHomeError(null)
     setLoadingArticle(true)
     updateAttemptAudio(null)
+    setWordHelp(false)
+    setExplainLangCode(lang)
     // Auto-calibrate derives the level to serve, transiently — it does NOT
     // overwrite the learner's manually chosen `level`.
     const effectiveLevel = autoCalibrate ? suggestLevel(progress, lang, level) : level
@@ -114,7 +144,9 @@ export default function App() {
 
   function resumeSaved(s: SavedArticle) {
     updateAttemptAudio(null)
+    setWordHelp(false)
     setLang(s.article.lang)
+    setExplainLangCode(s.article.lang)
     setArticleLevel(s.level)
     setArticle(s.article)
     setFeedback(null)
@@ -130,13 +162,22 @@ export default function App() {
       .filter((m) => m.lang === article.lang)
       .sort((a, b) => a.dueAt - b.dueAt)
       .slice(0, 8)
-    const input: ReviewInput = { article, explanation, mode, speechConfidence: confidence, watchMistakes }
+    const explainLangName = explainLangCode !== article.lang ? languageByCode(explainLangCode).name : undefined
+    const assistedNow = wordHelp || explainLangCode !== article.lang
+    const input: ReviewInput = {
+      article,
+      explanation,
+      mode,
+      speechConfidence: confidence,
+      watchMistakes,
+      explainLangName,
+      usedWordHelp: wordHelp,
+    }
     try {
-      const result = aiReady
-        ? await reviewWithClaude(input, { apiKey, proxyUrl: hasProxy ? proxyUrl.trim() : undefined })
-        : mockReview(input)
+      const result = aiReady ? await reviewWithAI(input, callConfig()) : mockReview(input)
 
       updateAttemptAudio(audioUrl ?? null)
+      setFeedbackAssisted(assistedNow)
 
       const stamp = Date.now()
       const fresh = captureMistakes(article.lang, article.title, result, stamp)
@@ -154,6 +195,7 @@ export default function App() {
           score: result.score,
           comprehension: result.comprehension,
           mode,
+          assisted: assistedNow,
         }),
       )
       setScreen('feedback')
@@ -191,11 +233,6 @@ export default function App() {
     setMistakes(reviewMistake(id, remembered, Date.now()))
   }
 
-  function handleSaveKey(key: string) {
-    persistApiKey(key)
-    setApiKey(key)
-  }
-
   return (
     <div className="min-h-screen bg-paper bg-grain">
       <Header aiReady={aiReady} onHome={() => setScreen('home')} onSettings={() => setSettingsOpen(true)} />
@@ -231,6 +268,12 @@ export default function App() {
             level={articleLevel}
             loadingNext={loadingArticle}
             isSaved={currentSaved}
+            wordHelp={wordHelp}
+            explainLangCode={explainLangCode}
+            aiReady={aiReady}
+            getGloss={getGloss}
+            onToggleWordHelp={() => setWordHelp((w) => !w)}
+            onSetExplainLang={setExplainLangCode}
             onToggleSave={toggleSaveCurrent}
             onExplain={() => {
               setExplainError(null)
@@ -244,6 +287,7 @@ export default function App() {
         {screen === 'explain' && article && (
           <ExplainView
             article={article}
+            explainLanguage={languageByCode(explainLangCode)}
             mode={mode}
             submitting={submitting}
             error={explainError}
@@ -259,6 +303,7 @@ export default function App() {
             article={article}
             mode={mode}
             isDemo={!aiReady}
+            assisted={feedbackAssisted}
             audioUrl={attemptAudio ?? undefined}
             isSaved={currentSaved}
             capturedCount={capturedCount}
@@ -281,12 +326,12 @@ export default function App() {
 
       <SettingsModal
         open={settingsOpen}
-        apiKey={apiKey}
+        aiConfig={aiConfig}
         proxyUrl={proxyUrl}
         autoCalibrate={autoCalibrate}
         mistakeCount={mistakes.length}
         savedCount={saved.length}
-        onSave={handleSaveKey}
+        onSaveAI={setAiConfig}
         onSaveProxy={setProxyUrl}
         onToggleAutoCalibrate={setAutoCalibrate}
         onClearProgress={() => {

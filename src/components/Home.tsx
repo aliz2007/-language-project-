@@ -244,6 +244,7 @@ export function Home(props: HomeProps) {
                   <div className="text-[12px] text-mute">
                     {new Date(r.date).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })} ·{' '}
                     {r.mode === 'speak' ? 'spoken' : 'written'} · {r.level}
+                    {r.assisted && ' · assisted'}
                   </div>
                 </div>
                 <span

@@ -1,6 +1,8 @@
 import type { Feedback, Mistake, MistakeCategory, Progress, SavedArticle, SessionRecord } from '../types'
+import { PROVIDERS, PROVIDER_ORDER, type AIConfig, type Provider } from './providers'
 
-const KEY_API = 'lingua.apiKey'
+const KEY_API = 'lingua.apiKey' // legacy single Anthropic key (migrated to KEY_AI)
+const KEY_AI = 'lingua.ai'
 const KEY_PROGRESS = 'lingua.progress'
 const KEY_PREFS = 'lingua.prefs'
 const KEY_MISTAKES = 'lingua.mistakes'
@@ -12,18 +14,39 @@ export interface Prefs {
   mode: 'speak' | 'type'
   /** Nudge the difficulty level up/down based on recent scores. */
   autoCalibrate: boolean
-  /** Optional proxy endpoint that holds the API key server-side. */
+  /** Optional proxy endpoint that holds the API key server-side (Anthropic). */
   proxyUrl: string
 }
 
-export function getApiKey(): string {
-  // Allow a build-time key (VITE_ANTHROPIC_API_KEY) but prefer the user's own.
-  return localStorage.getItem(KEY_API) ?? (import.meta.env.VITE_ANTHROPIC_API_KEY as string) ?? ''
+// ── AI provider config ───────────────────────────────────────────────────────
+
+function defaultAIConfig(): AIConfig {
+  // Migrate the legacy single Anthropic key, or a build-time key, to the new shape.
+  const legacy = localStorage.getItem(KEY_API) ?? (import.meta.env.VITE_ANTHROPIC_API_KEY as string) ?? ''
+  return { provider: 'anthropic', model: PROVIDERS.anthropic.defaultModel, apiKey: legacy, baseUrl: '' }
 }
 
-export function setApiKey(key: string) {
-  if (key) localStorage.setItem(KEY_API, key.trim())
-  else localStorage.removeItem(KEY_API)
+export function loadAIConfig(): AIConfig {
+  try {
+    const raw = localStorage.getItem(KEY_AI)
+    if (!raw) return defaultAIConfig()
+    const parsed = JSON.parse(raw) as Partial<AIConfig>
+    const provider: Provider = PROVIDER_ORDER.includes(parsed.provider as Provider)
+      ? (parsed.provider as Provider)
+      : 'anthropic'
+    return {
+      provider,
+      model: typeof parsed.model === 'string' && parsed.model ? parsed.model : PROVIDERS[provider].defaultModel,
+      apiKey: typeof parsed.apiKey === 'string' ? parsed.apiKey : '',
+      baseUrl: typeof parsed.baseUrl === 'string' ? parsed.baseUrl : '',
+    }
+  } catch {
+    return defaultAIConfig()
+  }
+}
+
+export function saveAIConfig(config: AIConfig) {
+  localStorage.setItem(KEY_AI, JSON.stringify({ ...config, apiKey: config.apiKey.trim(), baseUrl: config.baseUrl.trim() }))
 }
 
 const LEVEL_VALUES: Prefs['level'][] = ['beginner', 'intermediate', 'advanced']

@@ -62,6 +62,8 @@ export interface SessionRecord {
   score: number
   comprehension: number
   mode: InputMode
+  /** True if the learner used give-up aids (word help or explaining in another language). */
+  assisted?: boolean
 }
 
 export interface Progress {

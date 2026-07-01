@@ -12,6 +12,7 @@ import {
   Bookmark,
   BookmarkCheck,
   Brain,
+  LifeBuoy,
 } from 'lucide-react'
 import type { Article, Feedback, FeedbackItem, InputMode } from '../types'
 import { languageByCode } from '../data/languages'
@@ -22,6 +23,7 @@ export function FeedbackView({
   article,
   mode,
   isDemo,
+  assisted,
   audioUrl,
   isSaved,
   capturedCount,
@@ -34,6 +36,7 @@ export function FeedbackView({
   article: Article
   mode: InputMode
   isDemo: boolean
+  assisted: boolean
   audioUrl?: string
   isSaved: boolean
   capturedCount: number
@@ -51,6 +54,11 @@ export function FeedbackView({
         <div>
           <p className="overline">Your review</p>
           <h1 className="mt-1 font-serif text-2xl font-semibold leading-tight">{article.title}</h1>
+          {assisted && (
+            <span className="mt-2 inline-flex items-center gap-1.5 rounded-full border border-gold/40 bg-[#F7EFD9] px-2.5 py-1 text-xs font-semibold text-[#8a6a14]">
+              <LifeBuoy size={13} /> Assisted attempt — graded leniently
+            </span>
+          )}
         </div>
         <button
           onClick={onToggleSave}
