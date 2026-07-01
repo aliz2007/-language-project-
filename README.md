@@ -29,9 +29,14 @@ every session.
 - **Speak or type** — voice uses the browser's Web Speech API; the transcript is
   editable before you submit. When you speak, the app also **records your audio
   so you can play it back and hear yourself**.
-- **AI review** via the Anthropic API (Claude Opus) returning structured,
-  categorised feedback with corrections in the target language and explanations
-  in English.
+- **Bring any AI** — Anthropic (Claude), OpenAI (ChatGPT), Groq, Google Gemini,
+  or any OpenAI-compatible endpoint. Pick the provider and model in Settings;
+  the key stays in your browser and is sent straight to that provider.
+- **AI review** returning structured, categorised feedback with corrections in
+  the target language and explanations in English.
+- **Stuck? "I'm stuck" help** — hover (or tap) any word to see its meaning, or
+  explain in a language you already know. Either aid marks the attempt as
+  *assisted*: you still get feedback, but it's graded leniently and scores lower.
 - **Spaced repetition** — every correction the tutor flags becomes a flashcard,
   resurfaced for review on an SM-2-style schedule, and the tutor watches for your
   recurring mistakes.
@@ -47,8 +52,8 @@ your browser's `localStorage` — there is no account and no server.
 
 ## 🧱 Stack
 
-Vite · React · TypeScript · Tailwind CSS · `@anthropic-ai/sdk` · lucide-react.
-No backend — it's a static site.
+Vite · React · TypeScript · Tailwind CSS · lucide-react. AI providers are called
+directly over `fetch` (no SDK), so any provider works. No backend — static site.
 
 ## 🚀 Getting started
 
@@ -59,10 +64,11 @@ npm run build    # production build in dist/
 npm run preview  # preview the build
 ```
 
-Open the app, click the gear → **Settings**, and paste an Anthropic API key
-(<https://console.anthropic.com/settings/keys>) to enable real feedback. The key
-is stored only in your browser (`localStorage`) and is sent **directly** from
-your device to the Anthropic API — it never passes through any server of ours.
+Open the app, click the gear → **Settings**, choose an AI provider (Anthropic,
+OpenAI, Groq, Gemini, or a custom OpenAI-compatible endpoint), set the model, and
+paste that provider's API key to enable real feedback. The key is stored only in
+your browser (`localStorage`) and is sent **directly** from your device to the
+provider — it never passes through any server of ours.
 
 ## 🔌 How it works
 
@@ -70,14 +76,15 @@ your device to the Anthropic API — it never passes through any server of ours.
 | --- | --- |
 | Random articles | `src/lib/wikipedia.ts` — public Wikipedia Action API (`origin=*` CORS), filtered to fit the chosen level. |
 | Speech-to-text | `src/lib/speech.ts` — thin wrapper over `SpeechRecognition`. |
-| AI review | `src/lib/ai.ts` — Claude via `@anthropic-ai/sdk` (browser-direct) with structured JSON output; includes an offline mock. |
-| Storage | `src/lib/storage.ts` — API key, preferences and progress in `localStorage`. |
+| AI providers | `src/lib/providers.ts` — one `fetch`-based layer for Anthropic / OpenAI / Groq / Gemini / OpenAI-compatible. |
+| AI review + word help | `src/lib/ai.ts` — `reviewWithAI()` (structured JSON, assisted-attempt aware) and `glossWord()`; includes an offline mock. |
+| Storage | `src/lib/storage.ts` — AI config, preferences, progress, review deck and saved articles in `localStorage`. |
 | Screens | `src/components/` — `Home` · `ReadingView` · `ExplainView` · `FeedbackView` · `SettingsModal`. |
 
 ### A note on pronunciation
 
-The browser speech API returns **text**, not audio, and the Anthropic API takes
-text/images, **not audio** — so the app can't grade pronunciation acoustically.
+The browser speech API returns **text**, not audio, and the text LLM APIs take
+text (and images), **not audio** — so the app can't grade pronunciation acoustically.
 Two things bridge the gap: the app records your microphone with `MediaRecorder`
 so you can **play back and hear your own attempt**, and it passes the transcript
 (plus the recogniser's confidence) to the AI, which flags *likely* pronunciation
