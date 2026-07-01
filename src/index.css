@@ -1,0 +1,111 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600&display=swap');
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    color-scheme: light;
+  }
+
+  * {
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  html,
+  body,
+  #root {
+    min-height: 100%;
+  }
+
+  body {
+    @apply bg-paper text-ink font-sans antialiased;
+    margin: 0;
+  }
+
+  ::-webkit-scrollbar {
+    width: 9px;
+    height: 9px;
+  }
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: #ded4c2;
+    border-radius: 999px;
+    border: 2px solid transparent;
+    background-clip: padding-box;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: #cdc1aa;
+    background-clip: padding-box;
+  }
+}
+
+@layer components {
+  .btn {
+    @apply inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold
+           transition-colors duration-150 select-none active:scale-[0.98]
+           disabled:opacity-40 disabled:pointer-events-none;
+  }
+  .btn-primary {
+    @apply btn bg-brand text-white hover:bg-brand-dark;
+  }
+  .btn-ember {
+    @apply btn bg-ember text-white hover:bg-ember-dark;
+  }
+  .btn-ghost {
+    @apply btn bg-card text-ink border border-line hover:bg-paper;
+  }
+
+  .input {
+    @apply w-full rounded-xl border border-line bg-card px-3.5 py-2.5 text-sm text-ink
+           outline-none transition-colors placeholder:text-mute
+           focus:border-brand focus:ring-2 focus:ring-brand/15;
+  }
+  select.input {
+    @apply appearance-none;
+  }
+
+  .card {
+    @apply bg-card border border-line rounded-2xl shadow-card;
+  }
+
+  .overline {
+    @apply text-[11px] font-semibold uppercase tracking-wide2 text-mute;
+  }
+
+  .chip {
+    @apply inline-flex items-center gap-1.5 rounded-full border border-line bg-card px-3 py-1.5
+           text-sm font-medium text-ink-soft transition-colors cursor-pointer select-none
+           hover:border-brand/40;
+  }
+  .chip-active {
+    @apply border-brand/60 bg-brand-wash text-brand-dark;
+  }
+}
+
+/* Article prose */
+.prose-article {
+  @apply font-serif text-[1.075rem] leading-[1.85] text-ink;
+}
+.prose-article p {
+  margin-bottom: 1rem;
+}
+
+/* Faint paper grain — deliberately subtle. */
+.bg-grain {
+  background-image: radial-gradient(circle at 1px 1px, rgba(38, 35, 29, 0.028) 1px, transparent 0);
+  background-size: 26px 26px;
+}
+
+.text-balance {
+  text-wrap: balance;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation: none !important;
+  }
+}
